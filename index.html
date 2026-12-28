@@ -1,0 +1,144 @@
+DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Boutique LORA — طلبية جديدة</title>
+  <style>
+    body { font-family: system-ui, sans-serif; background:#111; color:#f5f5f5; margin:0; padding:16px; }
+    .card { max-width:520px; margin:auto; background:#1b1b1b; padding:20px; border-radius:14px; border:1px solid #333; }
+    h1 { margin:0 0 12px; font-size:22px; color:#e5c158; }
+    label { display:block; margin-top:12px; font-size:14px; color:#ddd; }
+    input, select, button { width:100%; padding:11px; margin-top:6px; border-radius:8px; border:1px solid #444; background:#262626; color:#fff; box-sizing:border-box; }
+    button { background:#e5c158; color:#111; font-weight:700; border:none; cursor:pointer; margin-top:16px; }
+    .summary { background:#141414; padding:12px; border-radius:8px; margin-top:14px; font-size:14px; line-height:1.7; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>Boutique LORA</h1>
+    <form id="orderForm">
+      <label>القسم</label>
+      <select id="category" required>
+        <option value="الحقائب">الحقائب</option>
+        <option value="الإكسسوارات">الإكسسوارات</option>
+        <option value="الخمارات">الخمارات</option>
+      </select>
+
+      <label>المنتج / الوصف</label>
+      <input id="itemsSummary" required placeholder="مثال: حقيبة سوداء + إكسسوار" />
+
+      <label>سعر المنتجات (دج)</label>
+      <input type="number" id="subTotal" required min="0" value="3500" />
+
+      <label>الاسم الكامل</label>
+      <input id="name" required placeholder="الاسم واللقب" />
+
+      <label>رقم الهاتف</label>
+      <input type="tel" id="phone" required placeholder="06XXXXXXXX" />
+
+      <label>الولاية</label>
+      <select id="wilaya" required>
+        <option value="باتنة">باتنة</option>
+        <option value="الجزائر">الجزائر</option>
+        <option value="وهران">وهران</option>
+        <option value="قسنطينة">قسنطينة</option>
+        <option value="سطيف">سطيف</option>
+        <option value="بسكرة">بسكرة</option>
+      </select>
+
+      <label>البلدية</label>
+      <input id="commune" required placeholder="البلدية" />
+
+      <label>نوع التوصيل (DHD Livraison)</label>
+      <select id="delivery" required>
+        <option value="مكتب DHD (Stop Desk)">مكتب DHD (Stop Desk)</option>
+        <option value="توصيل للمنزل">توصيل للمنزل</option>
+      </select>
+
+      <div class="summary" id="priceBox"></div>
+      <button type="submit">تأكيد الطلبية وإرسالها لواتساب</button>
+    </form>
+  </div>
+
+  <script>
+    // 1) الصق هنا رابط Apps Script الذي ينتهي بـ /exec
+    const GOOGLE_SHEET_URL = "https://script.google.com/macros/s/AKfycbxy731FxZCj0uA0snWYL9kjY3cEr4eNUgvZwTyWF0ZjISzMZ1GU3ySgDkta3wjfpXAPAA/exec";
+
+    // 2) رقم WhatsApp Business بصيغة دولية بدون +
+    const WHATSAPP_NUMBER = "213540745017";
+
+    // أسعار توصيل مبدئية (عدّلها حسب جدول DHD الخاص بك)
+    const DHD_FEES = {
+      "باتنة": { stopDesk: 450, home: 700 },
+      "بسكرة": { stopDesk: 550, home: 800 },
+      "سطيف": { stopDesk: 500, home: 750 },
+      "قسنطينة": { stopDesk: 500, home: 750 },
+      "الجزائر": { stopDesk: 550, home: 850 },
+      "وهران": { stopDesk: 600, home: 900 }
+    };
+
+    const form = document.getElementById("orderForm");
+    const priceBox = document.getElementById("priceBox");
+
+    function calcShipping() {
+      const w = document.getElementById("wilaya").value;
+      const d = document.getElementById("delivery").value;
+      const sub = Number(document.getElementById("subTotal").value || 0);
+      const feeObj = DHD_FEES[w] || { stopDesk: 600, home: 900 };
+      const shipCost = d.includes("Stop Desk") ? feeObj.stopDesk : feeObj.home;
+      const total = sub + shipCost;
+      priceBox.innerHTML = `سعر المنتجات: <b>${sub} دج</b><br>التوصيل (DHD): <b>${shipCost} دج</b><br>الإجمالي: <b>${total} دج</b>`;
+      return { shipCost, total };
+    }
+
+    ["wilaya", "delivery", "subTotal"].forEach(id => {
+      document.getElementById(id).addEventListener("input", calcShipping);
+      document.getElementById(id).addEventListener("change", calcShipping);
+    });
+    calcShipping();
+
+    form.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const orderId = "LORA-" + Math.floor(1000 + Math.random() * 9000);
+      const subTotal = Number(document.getElementById("subTotal").value || 0);
+      const { shipCost, total } = calcShipping();
+
+      const payload = {
+        orderId,
+        category: document.getElementById("category").value,
+        itemsSummary: `${document.getElementById("category").value}: ${document.getElementById("itemsSummary").value}`,
+        subTotal,
+        shipCost,
+        total,
+        name: document.getElementById("name").value.trim(),
+        phone: document.getElementById("phone").value.trim(),
+        wilaya: document.getElementById("wilaya").value,
+        commune: document.getElementById("commune").value.trim(),
+        delivery: document.getElementById("delivery").value
+      };
+
+      if (GOOGLE_SHEET_URL.startsWith("http")) {
+        fetch(GOOGLE_SHEET_URL, {
+          method: "POST",
+          mode: "no-cors",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload)
+        }).catch(() => {});
+      }
+
+      const msg =
+        `طلبية جديدة — Boutique LORA%0A` +
+        `رقم الطلبية: ${payload.orderId}%0A` +
+        `الاسم: ${encodeURIComponent(payload.name)}%0A` +
+        `الهاتف: ${encodeURIComponent(payload.phone)}%0A` +
+        `الولاية/البلدية: ${encodeURIComponent(payload.wilaya)} - ${encodeURIComponent(payload.commune)}%0A` +
+        `التوصيل: ${encodeURIComponent(payload.delivery)}%0A` +
+        `المنتجات: ${encodeURIComponent(payload.itemsSummary)}%0A` +
+        `الإجمالي: ${payload.total} دج`;
+
+      window.open(`https://wa.me/${WHATSAPP_NUMBER}?text=${msg}`, "_blank");
+    });
+  </script>
+</body>
+</html>
